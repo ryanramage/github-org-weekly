@@ -1,0 +1,11 @@
+{
+  "name": "github-org-weekly",
+  "version": "1.0.0",
+  "description": "Weekly report of commits that landed across an org's prefixed repos",
+  "type": "commonjs",
+  "main": "scrape.js",
+  "scripts": {
+    "scrape": "node scrape.js",
+    "report": "node report.js"
+  }
+}
