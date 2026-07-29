@@ -49,7 +49,7 @@ Options:
   --prefix <str>       Repo name prefix filter (default: ${DEFAULTS.prefix})
   --since <iso>        Override the start timestamp (default: this week's Monday 00:00 local)
   --weeks-ago <n>      Report the week N weeks back (default: ${DEFAULTS.weeksAgo})
-  --out <path>         Output file (default: data/<monday>.json)
+  --out <path>         Output file (default: data/<monday>-<org>-<prefix>.json)
   --concurrency <n>    Repos processed in parallel (default: ${DEFAULTS.concurrency})
   -h, --help           Show this help
 `)
@@ -69,6 +69,13 @@ async function mapPool (items, limit, worker) {
   for (let i = 0; i < Math.min(limit, items.length); i++) runners.push(runner())
   await Promise.all(runners)
   return results
+}
+
+// Make a prefix safe + tidy for use in a filename: collapse any run of
+// non-alphanumeric chars to "_" and trim the ends. "bare-" -> "bare",
+// "bare-http" -> "bare_http", "" -> "all".
+function fsSafePrefix (prefix) {
+  return prefix.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'all'
 }
 
 function splitMessage (message) {
@@ -133,10 +140,18 @@ async function main () {
   const monday = mondayOf(new Date(), opts.weeksAgo)
   const sinceIso = opts.since || monday.toISOString()
   const weekOf = weekId(monday)
-  const outPath = opts.out || path.join('data', `${weekOf}.json`)
+  const outPath = opts.out || path.join('data', `${weekOf}-${opts.org}-${fsSafePrefix(opts.prefix)}.json`)
 
   console.error(`Scanning ${opts.org} repos starting with "${opts.prefix}" since ${sinceIso} ...`)
 
+  // Enumerate EVERY repo, then filter by prefix locally — we deliberately do not
+  // use the Search API (caps at 1000 results) or rely on any sort order, so no
+  // repo can be dropped by ordering. `gh api --paginate` walks all pages via the
+  // Link header (verified: 1130 pages-worth of repos at per_page=100, no cap).
+  // `type=all` returns every repo the token can see = all public repos ∪ the
+  // private repos this account has access to; org-wide private repos the token
+  // cannot access are unlisted by any endpoint (a permissions boundary, not a
+  // pagination gap).
   const allRepos = await ghNdjson(
     `/orgs/${opts.org}/repos?per_page=100&type=all`,
     '.[] | {name: .name, defaultBranch: .default_branch, url: .html_url, archived: .archived}'

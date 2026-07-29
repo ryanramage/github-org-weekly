@@ -6,6 +6,7 @@
   "main": "scrape.js",
   "scripts": {
     "scrape": "node scrape.js",
-    "report": "node report.js"
+    "report": "node report.js",
+    "asana-scan": "node asana-scan.js"
   }
 }
